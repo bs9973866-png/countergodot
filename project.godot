@@ -1,7 +1,9 @@
 config_version=5
 
 [application]
-config/name="COUNTERGODOT"
+config/name="COUNTER MOBILE"
+config/description="Offline 3D parkour and movement time trials"
+config/version="0.5.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
