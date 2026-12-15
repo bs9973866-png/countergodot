@@ -42,7 +42,7 @@ The \`.github/workflows/godot-validation.yml\` workflow attempts a headless impo
 
 ## Android build status
 
-This repository currently contains the Godot project source, not a verified APK. The project still needs to pass the Godot validation workflow and be tested on an actual Android device before an APK can honestly be called complete.
+An Android export preset is included in `export_presets.cfg` for ARM64 devices in landscape orientation. This repository currently contains the Godot project source, not a verified APK. The project still needs to pass the Godot validation workflow and be tested on an actual Android device before an APK can honestly be called complete.
 
 ## Scope
 
