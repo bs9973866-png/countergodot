@@ -154,7 +154,6 @@ func _create_environment() -> void:
 func _create_course() -> void:
 	_box("Lower safety floor", Vector3(0, -5.0, -10), Vector3(42, 1, 65), Color("#172538"))
 	_box("Start deck", Vector3(0, 0, 5), Vector3(9, 0.5, 9), Color("#34465c"))
-	_box("Finish deck", Vector3(4, 0.6, -30), Vector3(5, 0.5, 5), Color("#344b64"))
 
 	var route := [
 		[Vector3(0, 0.25, -2), Vector3(5, 0.5, 4)],
@@ -510,8 +509,8 @@ func _add_move_button(parent: GridContainer, caption: String, direction: String)
 
 func _set_move(direction: String, down: bool) -> void:
 	move_holds[direction] = down
-	var horizontal := float(move_holds["right"]) - float(move_holds["left"])
-	var vertical := float(move_holds["back"]) - float(move_holds["forward"])
+	var horizontal := (1.0 if move_holds["right"] else 0.0) - (1.0 if move_holds["left"] else 0.0)
+	var vertical := (1.0 if move_holds["back"] else 0.0) - (1.0 if move_holds["forward"] else 0.0)
 	move_input = Vector2(horizontal, vertical)
 
 func _hud_label(value: String) -> Label:
