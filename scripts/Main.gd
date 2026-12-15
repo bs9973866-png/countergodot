@@ -187,17 +187,14 @@ func _add_option(parent: Control, caption: String, key: String, options: Array):
 func _start_training():
 	get_tree().change_scene_to_file("res://scenes/World.tscn")
 
-func _card() -> PanelContainer:
-	var panel = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _stylebox(PANEL, Color("#293a52")))
-	var inner = VBoxContainer.new()
-	inner.add_theme_constant_override("separation", 9)
-	panel.add_child(inner)
-	return panel_with_layout(panel, inner)
-
-func panel_with_layout(panel: PanelContainer, inner: VBoxContainer) -> PanelContainer:
-	# PanelContainer is the returned node; content is added through a helper wrapper below.
-	return panel
+func _card() -> VBoxContainer:
+	var box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 9)
+	box.add_theme_constant_override("margin_left", 14)
+	box.add_theme_constant_override("margin_right", 14)
+	box.add_theme_constant_override("margin_top", 12)
+	box.add_theme_constant_override("margin_bottom", 12)
+	return box
 
 func _label(value: String, size: int, color: Color) -> Label:
 	var l = Label.new()
