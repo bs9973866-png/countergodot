@@ -341,6 +341,7 @@ func _apply_display_settings():
 
 func _save_settings():
 	var cfg = ConfigFile.new()
+	cfg.load("user://countermobile.cfg")
 	for key in settings:
 		cfg.set_value("display", key, settings[key])
 	cfg.set_value("cosmetics", "selected", selected_skin)
