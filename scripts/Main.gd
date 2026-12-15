@@ -200,7 +200,6 @@ func _card() -> VBoxContainer:
 	box.panel_style = _stylebox(PANEL, Color("#293a52"))
 	box.add_theme_constant_override("separation", 9)
 	box.custom_minimum_size.x = 0
-	box.draw.connect(func(): box.queue_redraw())
 	return box
 
 func _label(value: String, size: int, color: Color) -> Label:
