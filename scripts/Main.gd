@@ -222,11 +222,22 @@ func _build_stats():
 		records.add_child(row)
 	content.add_child(records)
 
+	var course_records := _card()
+	course_records.add_child(_label("COURSE PERSONAL BESTS", 11, RED))
+	for course_id in ["FOUNDATION", "SKYLINE", "TOWER"]:
+		var course_key := "best_" + course_id.to_lower()
+		var course_best := float(cfg.get_value("records", course_key, 0.0))
+		var course_runs := int(cfg.get_value("records", "runs_" + course_id.to_lower(), 0))
+		course_records.add_child(_label("%s     %s     •  %d RUNS" % [course_id, _format_time(course_best), course_runs], 11, WHITE))
+	content.add_child(course_records)
+
 	var achievements = _card()
 	achievements.add_child(_label("MILESTONES", 11, RED))
 	_add_achievement(achievements, "FIRST RUN", "Complete your first route", runs >= 1)
 	_add_achievement(achievements, "REGULAR EXPLORER", "Complete three routes", runs >= 3)
 	_add_achievement(achievements, "SPEED RUNNER", "Finish a route in under 60 seconds", best > 0.0 and best < 60.0)
+	var all_routes := int(cfg.get_value("records", "runs_foundation", 0)) > 0 and int(cfg.get_value("records", "runs_skyline", 0)) > 0 and int(cfg.get_value("records", "runs_tower", 0)) > 0
+	_add_achievement(achievements, "TRIPLE THREAT", "Complete all three routes", all_routes)
 	_add_achievement(achievements, "COLLECTOR", "Equip a cosmetic theme", selected_skin != "")
 	content.add_child(achievements)
 
