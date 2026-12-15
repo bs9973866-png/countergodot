@@ -35,7 +35,7 @@ func _ready():
 	var spacer = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
-	top.add_child(_label("LOCAL PROFILE  •  LVL 01", 10, MUTED))
+	top.add_child(_label("LOCAL PROFILE  •  LVL %02d" % _profile_level(), 10, MUTED))
 	var right = Control.new()
 	right.custom_minimum_size.x = 14
 	top.add_child(right)
@@ -47,7 +47,7 @@ func _ready():
 	nav.custom_minimum_size.y = 48
 	nav.add_theme_constant_override("separation", 4)
 	root.add_child(nav)
-	for item in ["HOME","TRAINING","INVENTORY","SETTINGS"]:
+	for item in ["HOME","TRAINING","INVENTORY","STATS","SETTINGS"]:
 		var b = Button.new()
 		b.text = item
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -86,6 +86,7 @@ func _show_page(name: String):
 		"HOME": _build_home()
 		"TRAINING": _build_training()
 		"INVENTORY": _build_inventory()
+		"STATS": _build_stats()
 		"SETTINGS": _build_settings()
 
 func _build_home():
@@ -108,7 +109,23 @@ func _build_home():
 		card.add_child(_label(item[1], 13, WHITE))
 		card.add_child(_label(item[2], 10, MUTED))
 		row.add_child(card)
-	content.add_child(_label("BUILD 0.2  /  OFFLINE PROTOTYPE  /  MOBILE FIRST", 10, MUTED))
+	var stats := _load_profile_data()
+	var snapshot = _card()
+	snapshot.add_child(_label("LOCAL PROGRESS", 11, RED))
+	var best := float(stats.get_value("records", "best_time", 0.0))
+	var runs := int(stats.get_value("records", "completed_runs", 0))
+	var xp := int(stats.get_value("profile", "xp", 0))
+	var summary := HBoxContainer.new()
+	summary.add_theme_constant_override("separation", 14)
+	for item in [["BEST", _format_time(best)], ["RUNS", str(runs)], ["XP", str(xp)]]:
+		var stat_col := VBoxContainer.new()
+		stat_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stat_col.add_child(_label(item[0], 10, MUTED))
+		stat_col.add_child(_label(item[1], 19, WHITE))
+		summary.add_child(stat_col)
+	snapshot.add_child(summary)
+	content.add_child(snapshot)
+	content.add_child(_label("BUILD 0.3  /  OFFLINE PROTOTYPE  /  MOBILE FIRST", 10, MUTED))
 
 func _build_training():
 	var card = _card()
@@ -154,6 +171,85 @@ func _select_skin(value: String):
 	selected_skin = value
 	_save_settings()
 	_show_page("INVENTORY")
+
+func _build_stats():
+	var cfg := _load_profile_data()
+	var runs := int(cfg.get_value("records", "completed_runs", 0))
+	var xp := int(cfg.get_value("profile", "xp", 0))
+	var best := float(cfg.get_value("records", "best_time", 0.0))
+	var last := float(cfg.get_value("records", "last_time", 0.0))
+	var level := _profile_level()
+
+	var overview = _card()
+	overview.add_child(_label("PLAYER RECORD", 11, RED))
+	overview.add_child(_label("LEVEL %02d" % level, 28, WHITE))
+	overview.add_child(_label("%d / 500 XP TO NEXT LEVEL" % (xp % 500), 12, MUTED))
+	var xp_track := ProgressBar.new()
+	xp_track.min_value = 0
+	xp_track.max_value = 500
+	xp_track.value = xp % 500
+	xp_track.show_percentage = false
+	xp_track.custom_minimum_size.y = 10
+	overview.add_child(xp_track)
+	content.add_child(overview)
+
+	var records = _card()
+	records.add_child(_label("TIME TRIAL RECORDS", 11, RED))
+	for item in [["BEST TIME", _format_time(best)], ["LAST RUN", _format_time(last)], ["COMPLETED RUNS", str(runs)], ["TOTAL EXPERIENCE", str(xp) + " XP"]]:
+		var row := HBoxContainer.new()
+		var name_label := _label(item[0], 11, MUTED)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_label)
+		row.add_child(_label(item[1], 13, WHITE))
+		records.add_child(row)
+	content.add_child(records)
+
+	var achievements = _card()
+	achievements.add_child(_label("MILESTONES", 11, RED))
+	_add_achievement(achievements, "FIRST RUN", "Complete your first route", runs >= 1)
+	_add_achievement(achievements, "REGULAR EXPLORER", "Complete three routes", runs >= 3)
+	_add_achievement(achievements, "SPEED RUNNER", "Finish a route in under 60 seconds", best > 0.0 and best < 60.0)
+	_add_achievement(achievements, "COLLECTOR", "Equip a cosmetic theme", selected_skin != "")
+	content.add_child(achievements)
+
+	var split_card = _card()
+	split_card.add_child(_label("LAST RUN CHECKPOINT SPLITS", 11, RED))
+	var splits: Array = cfg.get_value("records", "last_splits", [])
+	if splits.is_empty():
+		split_card.add_child(_label("Complete the training route to record checkpoint times.", 11, MUTED))
+	else:
+		for i in range(splits.size()):
+			split_card.add_child(_label("CHECKPOINT %02d     %s" % [i + 1, _format_time(float(splits[i]))], 11, WHITE))
+	content.add_child(split_card)
+
+func _add_achievement(parent: VBoxContainer, title_text: String, description: String, unlocked: bool) -> void:
+	var row := HBoxContainer.new()
+	var status := _label("✓" if unlocked else "○", 16, RED if unlocked else MUTED)
+	status.custom_minimum_size.x = 24
+	row.add_child(status)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_child(_label(title_text, 11, WHITE))
+	details.add_child(_label(description, 10, MUTED))
+	row.add_child(details)
+	parent.add_child(row)
+
+func _load_profile_data() -> ConfigFile:
+	var cfg := ConfigFile.new()
+	cfg.load("user://countermobile.cfg")
+	return cfg
+
+func _profile_level() -> int:
+	var cfg := _load_profile_data()
+	var xp := int(cfg.get_value("profile", "xp", 0))
+	return 1 + int(xp / 500)
+
+func _format_time(value: float) -> String:
+	if value <= 0.0 or value >= 999999.0:
+		return "--:--.--"
+	var minutes := int(value / 60.0)
+	var seconds := fmod(value, 60.0)
+	return "%02d:%05.2f" % [minutes, seconds]
 
 func _build_settings():
 	var card = _card()
