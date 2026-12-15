@@ -26,7 +26,6 @@ jobs:
       - name: Install Android build components
         shell: bash
         run: |
-          yes | sdkmanager --licenses >/dev/null
           sdkmanager --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "build-tools;34.0.0" \
