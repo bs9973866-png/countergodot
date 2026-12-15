@@ -19,6 +19,7 @@ var markers: Array[Node3D] = []
 var checkpoint_positions: Array[Vector3] = []
 var split_times: Array[float] = []
 var move_input := Vector2.ZERO
+var stick_input := Vector2.ZERO
 var move_holds := {"forward": false, "back": false, "left": false, "right": false}
 var look_id := -1
 var last_touch := Vector2.ZERO
@@ -435,7 +436,7 @@ func _create_hud() -> void:
 	notice.add_theme_color_override("font_color", Color("#ff8290"))
 	root.add_child(notice)
 
-	var controls_hint := _hud_label("LEFT: MOVE     RIGHT: LOOK")
+	var controls_hint := _hud_label("LEFT STICK: MOVE     RIGHT: LOOK")
 	controls_hint.anchor_left = 0.5
 	controls_hint.anchor_right = 0.5
 	controls_hint.anchor_top = 1.0
@@ -449,23 +450,15 @@ func _create_hud() -> void:
 	controls_hint.add_theme_color_override("font_color", Color("#a8b7cb"))
 	root.add_child(controls_hint)
 
-	var pad := GridContainer.new()
-	pad.columns = 3
-	pad.anchor_top = 1
-	pad.anchor_bottom = 1
-	pad.offset_left = 16
-	pad.offset_top = -166
-	pad.offset_bottom = -12
-	pad.add_theme_constant_override("h_separation", 4)
-	pad.add_theme_constant_override("v_separation", 4)
-	root.add_child(pad)
-
-	_add_spacer(pad)
-	_add_move_button(pad, "▲", "forward")
-	_add_spacer(pad)
-	_add_move_button(pad, "◀", "left")
-	_add_move_button(pad, "▼", "back")
-	_add_move_button(pad, "▶", "right")
+	var stick := TouchStick.new()
+	stick.anchor_top = 1
+	stick.anchor_bottom = 1
+	stick.offset_left = 18
+	stick.offset_right = 164
+	stick.offset_top = -164
+	stick.offset_bottom = -18
+	stick.vector_changed.connect(_on_stick_changed)
+	root.add_child(stick)
 
 	var jump := _hud_button("JUMP")
 	jump.anchor_left = 1
@@ -509,9 +502,16 @@ func _add_move_button(parent: GridContainer, caption: String, direction: String)
 
 func _set_move(direction: String, down: bool) -> void:
 	move_holds[direction] = down
+	_refresh_move_input()
+
+func _on_stick_changed(value: Vector2) -> void:
+	stick_input = value
+	_refresh_move_input()
+
+func _refresh_move_input() -> void:
 	var horizontal := (1.0 if move_holds["right"] else 0.0) - (1.0 if move_holds["left"] else 0.0)
 	var vertical := (1.0 if move_holds["back"] else 0.0) - (1.0 if move_holds["forward"] else 0.0)
-	move_input = Vector2(horizontal, vertical)
+	move_input = (Vector2(horizontal, vertical) + stick_input).limit_length(1.0)
 
 func _hud_label(value: String) -> Label:
 	var label := Label.new()
@@ -708,3 +708,43 @@ func _time_string(value: float) -> String:
 	var mins := int(value / 60.0)
 	var secs := fmod(value, 60.0)
 	return "%02d:%05.2f" % [mins, secs]
+
+class TouchStick extends Control:
+	signal vector_changed(value: Vector2)
+	var touch_index := -1
+	var value := Vector2.ZERO
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		queue_redraw()
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			if event.pressed and touch_index == -1:
+				touch_index = event.index
+				_update_value(event.position)
+				accept_event()
+			elif not event.pressed and event.index == touch_index:
+				touch_index = -1
+				value = Vector2.ZERO
+				vector_changed.emit(value)
+				queue_redraw()
+				accept_event()
+		elif event is InputEventScreenDrag and event.index == touch_index:
+			_update_value(event.position)
+				accept_event()
+
+	func _update_value(local_position: Vector2) -> void:
+		var center := size * 0.5
+		var radius := minf(size.x, size.y) * 0.32
+		value = ((local_position - center) / maxf(radius, 1.0)).limit_length(1.0)
+		vector_changed.emit(value)
+		queue_redraw()
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var radius := minf(size.x, size.y) * 0.32
+		draw_circle(center, radius + 15.0, Color(0.025, 0.045, 0.075, 0.78))
+		draw_arc(center, radius + 15.0, 0.0, TAU, 48, Color("#60738d"), 2.0, true)
+		draw_circle(center + value * radius, 22.0, Color("#ef4052"))
+		draw_arc(center + value * radius, 22.0, 0.0, TAU, 32, Color("#ffd7dc"), 1.5, true)
