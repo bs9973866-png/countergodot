@@ -41,6 +41,8 @@ var camera_bob_clock := 0.0
 var notice_time := 0.0
 var sound_player: AudioStreamPlayer
 var cosmetic_tint := Color("#d6e0ec")
+var sound_enabled := true
+var camera_bob_enabled := true
 
 func _ready() -> void:
 	var course_cfg := ConfigFile.new()
@@ -337,13 +339,13 @@ func _create_sound_player() -> void:
 func _update_viewmodel(delta: float, moving: bool) -> void:
 	var on_floor := player.is_on_floor()
 	var target_bob := 0.0
-	if moving and on_floor:
+	if camera_bob_enabled and moving and on_floor:
 		var stride_speed := 13.0 if running or Input.is_key_pressed(KEY_SHIFT) else 9.0
 		target_bob = sin(camera_bob_clock * stride_speed) * 0.035
 	camera.position.y = lerpf(camera.position.y, 1.55 + target_bob, minf(delta * 12.0, 1.0))
 
 	var swing := 0.0
-	if moving and on_floor:
+	if camera_bob_enabled and moving and on_floor:
 		swing = sin(camera_bob_clock * (14.0 if running else 9.5)) * 0.12
 	var jump_tilt := clampf(player.velocity.y * 0.018, -0.11, 0.11)
 	if is_instance_valid(hand_left):
@@ -446,6 +448,8 @@ func _load_game_options() -> void:
 
 	var sensitivity_value := str(cfg.get_value("display", "sensitivity", "100%")).replace("%", "")
 	look_sensitivity = clampf(float(sensitivity_value) / 100.0, 0.5, 1.5)
+	sound_enabled = str(cfg.get_value("display", "sound", "ON")) == "ON"
+	camera_bob_enabled = str(cfg.get_value("display", "camera_bob", "ON")) == "ON"
 
 	configured_quality = str(cfg.get_value("display", "quality", "MEDIUM"))
 	var sun := get_node_or_null("ArenaSun") as DirectionalLight3D
@@ -775,7 +779,7 @@ func _set_notice(value: String, duration: float) -> void:
 	notice_time = duration
 
 func _play_tone(frequency: float, duration: float, volume: float) -> void:
-	if not is_instance_valid(sound_player):
+	if not sound_enabled or not is_instance_valid(sound_player):
 		return
 
 	var sample_count := int(SAMPLE_RATE * duration)
