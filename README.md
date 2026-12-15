@@ -1,24 +1,49 @@
-# COUNTER MOBILE — Godot prototype
+# COUNTER MOBILE
 
-Mobile-first offline 3D movement and cosmetics prototype for Godot 4.3+.
+An original offline 3D movement and parkour time-trial game built with Godot 4.3+.
 
-## Current features
-- Dark graphite/crimson Home, Training, Inventory and Settings screens.
-- Runtime-generated 3D training arena with eight checkpoint beacons.
-- First-person explorer with keyboard and mobile touch support.
-- Touch movement pad, right-side touch-look, jump and run controls.
-- Route progress, timer, local best-time record, pause/restart and return-to-menu.
-- Six cosmetic themes; the selected theme changes the explorer model tint.
-- Locally saved preferences for aspect ratio, interface scale, FPS cap, render quality, camera FOV and touch sensitivity.
-- Landscape mobile orientation and GL Compatibility renderer.
+## Gameplay
 
-## Run
-1. Open this repository in Godot 4.3 or newer.
-2. Import `project.godot`.
-3. Run the project or open `scenes/Main.tscn`.
+- Three selectable routes: **Foundation**, **Skyline** and **Tower**.
+- Eight checkpoints per route, route timer and individual checkpoint splits.
+- Respawn at the latest reached checkpoint after a fall.
+- Bronze, silver and gold time medals.
+- Three separate personal-best records and per-route completion counts.
+- Local XP, player levels and milestone achievements.
+- First-person movement with jump, sprint, camera look, subtle camera bob and animated view-hands.
+- Procedural checkpoint and movement sound cues; no external audio assets required.
 
-## Android export
-Install Godot Android export templates and configure the Android SDK in Editor Settings. This repository contains source code, not a prebuilt APK. The project has not yet been opened and run in the Godot editor, so a device build still needs validation.
+## Mobile controls
+
+- Left analog touch stick: movement.
+- Right side of the screen: camera look.
+- JUMP: jump.
+- Hold RUN: sprint.
+- Pause menu: resume, restart or return to main menu.
+
+Keyboard controls are also available while testing in the editor: WASD / arrow keys to move, Space to jump, Shift to sprint, right mouse button to look, and Escape to pause.
+
+## Customization
+
+- Six visual-only cosmetic themes.
+- Display ratio: Auto, 16:9, 4:3, 18:9 and 20:9.
+- Quality: Low, Medium and High.
+- FPS cap: 30, 60, 90 or 120.
+- Interface scale, camera FOV and touch sensitivity.
+- Settings, cosmetics, records and progression are stored locally in \`user://countermobile.cfg\`.
+
+## Run in Godot
+
+1. Open the repository in Godot 4.3 or newer.
+2. Import \`project.godot\`.
+3. Run the project.
+
+The \`.github/workflows/godot-validation.yml\` workflow attempts a headless import and main-scene launch on pushes and pull requests.
+
+## Android build status
+
+This repository currently contains the Godot project source, not a verified APK. The project still needs to pass the Godot validation workflow and be tested on an actual Android device before an APK can honestly be called complete.
 
 ## Scope
-This is an original movement-course game prototype, not Counter-Strike 2 or a combat simulator. It focuses on exploration, parkour, customization and time trials. No weapons, combat or bomb mechanics are included.
+
+COUNTER MOBILE is an original movement-course game. It focuses on exploration, parkour, cosmetics and time trials, with no weapons, combat or bomb mechanics.
