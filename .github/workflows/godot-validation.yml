@@ -38,3 +38,12 @@ jobs:
           if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" runtime.log; then
             exit 1
           fi
+
+      - name: Launch training world
+        shell: bash
+        run: |
+          set -o pipefail
+          ./Godot_v4.3-stable_linux.x86_64 --headless --path . res://scenes/World.tscn --quit-after 8 2>&1 | tee training.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Failed to load script" training.log; then
+            exit 1
+          fi
