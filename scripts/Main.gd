@@ -10,7 +10,7 @@ var page_title: Label
 var nav_buttons := {}
 var selected_skin := "CRIMSON CIRCUIT"
 var selected_course := "FOUNDATION"
-var settings := {"ratio":"AUTO","quality":"MEDIUM","fps":"60","scale":"100%","fov":"80","sensitivity":"100%"}
+var settings := {"ratio":"AUTO","quality":"MEDIUM","fps":"60","scale":"100%","fov":"80","sensitivity":"100%","sound":"ON","camera_bob":"ON"}
 
 func _ready():
 	_load_settings()
@@ -290,6 +290,8 @@ func _build_settings():
 	_add_option(card, "INTERFACE SCALE", "scale", ["80%","90%","100%","110%","120%"])
 	_add_option(card, "CAMERA FOV", "fov", ["70","80","90","100"])
 	_add_option(card, "TOUCH SENSITIVITY", "sensitivity", ["70%","85%","100%","115%","130%"])
+	_add_option(card, "SOUND EFFECTS", "sound", ["ON","OFF"])
+	_add_option(card, "CAMERA BOB", "camera_bob", ["ON","OFF"])
 	content.add_child(card)
 	var note = _card()
 	note.add_child(_label("TOUCH LAYOUT", 12, WHITE))
