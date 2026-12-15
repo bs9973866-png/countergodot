@@ -157,7 +157,7 @@ func _create_environment() -> void:
 	add_child(sun)
 
 func _create_course() -> void:
-	_box("Lower safety floor", Vector3(0, -5.0, -10), Vector3(42, 1, 65), Color("#172538"))
+	_box("Lower visual floor", Vector3(0, -10.0, -10), Vector3(42, 1, 65), Color("#172538"))
 	_box("Start deck", Vector3(0, 0, 5), Vector3(9, 0.5, 9), Color("#34465c"))
 
 	var route: Array = _course_route()
