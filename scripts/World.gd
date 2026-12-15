@@ -201,6 +201,51 @@ func _create_course() -> void:
 	_box("Finish stripe A", finish_point + Vector3(-1.6, 0.27, 0), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
 	_box("Finish stripe B", finish_point + Vector3(1.6, 0.27, 0), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
 
+	_add_gate("START", Vector3(0, 0.25, 0.5), 8.2, 4.0, Color("#ef4052"))
+	_add_gate("FINISH", finish_point + Vector3(0, 0.25, 0), 4.8, 3.6, Color("#ef4052"))
+	_add_skyline()
+
+
+
+func _add_gate(gate_name: String, floor_center: Vector3, width: float, height: float, tint: Color) -> void:
+	var post_width := 0.32
+	_box(gate_name + " gate left", floor_center + Vector3(-width * 0.5, height * 0.5, 0), Vector3(post_width, height, post_width), tint.darkened(0.12))
+	_box(gate_name + " gate right", floor_center + Vector3(width * 0.5, height * 0.5, 0), Vector3(post_width, height, post_width), tint.darkened(0.12))
+	_box(gate_name + " gate beam", floor_center + Vector3(0, height, 0), Vector3(width + post_width, 0.32, post_width), tint)
+	_add_arena_sign(gate_name + "  //  " + course_id, floor_center + Vector3(0, height + 0.55, 0), tint)
+
+func _add_arena_sign(text_value: String, pos: Vector3, tint: Color) -> void:
+	var sign := Label3D.new()
+	sign.text = text_value
+	sign.font_size = 48
+	sign.pixel_size = 0.005
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.modulate = tint.lightened(0.35)
+	sign.position = pos
+	add_child(sign)
+
+func _add_skyline() -> void:
+	var building_colors := [Color("#18283b"), Color("#1c2d43"), Color("#202e43"), Color("#26374d")]
+	for i in range(14):
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var width := 4.2 + float(i % 3) * 0.7
+		var height := 7.0 + float(i % 5) * 2.0
+		var x := side * (23.0 + float(i % 3) * 4.0)
+		var z := 8.0 - float(i) * 5.0
+		var tint: Color = building_colors[i % building_colors.size()]
+		_decor_box("Skyline block %02d" % i, Vector3(x, height * 0.5 - 1.0, z), Vector3(width, height, 4.0), tint)
+		_decor_box("Skyline light %02d" % i, Vector3(x - side * (width * 0.5 + 0.05), height * 0.48 - 1.0, z), Vector3(0.08, height * 0.72, 0.08), Color("#8a344d"))
+
+func _decor_box(label: String, pos: Vector3, dimensions: Vector3, tint: Color) -> void:
+	var visual := MeshInstance3D.new()
+	visual.name = label
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	visual.mesh = mesh
+	visual.position = pos
+	visual.material_override = _material(tint)
+	add_child(visual)
+
 
 func _course_route() -> Array:
 	match course_id:
