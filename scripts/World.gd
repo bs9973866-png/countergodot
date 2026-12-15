@@ -22,11 +22,14 @@ var paused := false
 var completed := false
 var current_checkpoint := 0
 var pause_ui: Control
+var look_sensitivity := 1.0
+var configured_quality := "MEDIUM"
 
 func _ready() -> void:
 	_create_environment()
 	_create_course()
 	_create_player()
+	_load_game_options()
 	_create_hud()
 	_update_progress()
 	notice.text = "MOVE TO BEGIN  •  TOUCH THE RED BEACONS"
@@ -66,8 +69,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	if look_delta.length_squared() > 0.0 and not paused:
-		player.rotate_y(-look_delta.x * 0.004)
-		camera.rotate_x(-look_delta.y * 0.004)
+		player.rotate_y(-look_delta.x * 0.004 * look_sensitivity)
+		camera.rotate_x(-look_delta.y * 0.004 * look_sensitivity)
 		camera.rotation.x = clampf(camera.rotation.x, -1.15, 1.15)
 		look_delta = Vector2.ZERO
 
@@ -86,6 +89,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_toggle_pause()
 
+func _load_game_options() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://countermobile.cfg") != OK:
+		return
+	var fps_value := str(cfg.get_value("display", "fps", "60"))
+	Engine.max_fps = int(fps_value)
+	var fov_value := str(cfg.get_value("display", "fov", "80"))
+	camera.fov = clampf(float(fov_value), 60.0, 110.0)
+	var sensitivity_value := str(cfg.get_value("display", "sensitivity", "100%")).replace("%", "")
+	look_sensitivity = clampf(float(sensitivity_value) / 100.0, 0.5, 1.5)
+	configured_quality = str(cfg.get_value("display", "quality", "MEDIUM"))
+
 func _create_environment() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
@@ -100,7 +115,7 @@ func _create_environment() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, -28, 0)
 	sun.light_energy = 1.2
-	sun.shadow_enabled = true
+	sun.shadow_enabled = configured_quality != "LOW"
 	add_child(sun)
 
 func _create_course() -> void:
