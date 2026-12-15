@@ -225,7 +225,7 @@ func _build_stats():
 	var course_records := _card()
 	course_records.add_child(_label("COURSE PERSONAL BESTS", 11, RED))
 	for course_id in ["FOUNDATION", "SKYLINE", "TOWER"]:
-		var course_key := "best_" + course_id.to_lower()
+		var course_key: String = "best_" + str(course_id).to_lower()
 		var course_best := float(cfg.get_value("records", course_key, 0.0))
 		var course_runs := int(cfg.get_value("records", "runs_" + course_id.to_lower(), 0))
 		course_records.add_child(_label("%s     %s     •  %d RUNS" % [course_id, _format_time(course_best), course_runs], 11, WHITE))
