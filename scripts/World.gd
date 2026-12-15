@@ -732,7 +732,7 @@ class TouchStick extends Control:
 				accept_event()
 		elif event is InputEventScreenDrag and event.index == touch_index:
 			_update_value(event.position)
-				accept_event()
+			accept_event()
 
 	func _update_value(local_position: Vector2) -> void:
 		var center := size * 0.5
