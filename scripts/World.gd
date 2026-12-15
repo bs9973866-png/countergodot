@@ -194,11 +194,12 @@ func _create_course() -> void:
 		light.position = Vector3(-12 + i * 4.8, 2.5, -4 - i * 4.0)
 		add_child(light)
 
-	# Lane markings on the start and finish decks.
+	# Lane markings on the start and selected route's finish deck.
 	_box("Start stripe A", Vector3(-2.8, 0.27, 5), Vector3(0.08, 0.025, 6), Color("#ef4052"))
 	_box("Start stripe B", Vector3(2.8, 0.27, 5), Vector3(0.08, 0.025, 6), Color("#ef4052"))
-	_box("Finish stripe A", Vector3(2.4, 0.87, -30), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
-	_box("Finish stripe B", Vector3(5.6, 0.87, -30), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
+	var finish_point: Vector3 = route[route.size() - 1][0]
+	_box("Finish stripe A", finish_point + Vector3(-1.6, 0.27, 0), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
+	_box("Finish stripe B", finish_point + Vector3(1.6, 0.27, 0), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
 
 
 func _course_route() -> Array:
@@ -386,6 +387,7 @@ func _add_checkpoint_label(number: int, pos: Vector3) -> void:
 	add_child(label)
 
 func _load_game_options() -> void:
+	Engine.max_fps = 60
 	var cfg := ConfigFile.new()
 	if cfg.load("user://countermobile.cfg") != OK:
 		return
@@ -404,7 +406,12 @@ func _load_game_options() -> void:
 	var sun := get_node_or_null("ArenaSun") as DirectionalLight3D
 	if sun:
 		sun.shadow_enabled = configured_quality != "LOW"
-		sun.light_energy = 1.0 if configured_quality == "LOW" else 1.2
+		sun.light_energy = 0.95 if configured_quality == "LOW" else (1.2 if configured_quality == "MEDIUM" else 1.35)
+	for child in get_children():
+		if child is OmniLight3D:
+			child.light_energy = 0.45 if configured_quality == "HIGH" else 0.0
+		elif child is WorldEnvironment and child.environment:
+			child.environment.ambient_light_energy = 0.45 if configured_quality == "LOW" else (0.6 if configured_quality == "MEDIUM" else 0.78)
 
 	var skin := str(cfg.get_value("cosmetics", "selected", "CRIMSON CIRCUIT"))
 	var skin_colors := {
