@@ -126,7 +126,7 @@ func _build_home():
 		summary.add_child(stat_col)
 	snapshot.add_child(summary)
 	content.add_child(snapshot)
-	content.add_child(_label("BUILD 0.3  /  OFFLINE PROTOTYPE  /  MOBILE FIRST", 10, MUTED))
+	content.add_child(_label("BUILD 0.5.0  /  OFFLINE TIME TRIAL  /  MOBILE FIRST", 10, MUTED))
 
 func _build_training():
 	var intro := _card()
