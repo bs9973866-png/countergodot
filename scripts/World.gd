@@ -3,21 +3,30 @@ extends Node3D
 const SPEED := 5.5
 const RUN_SPEED := 8.0
 const JUMP := 6.2
+const GRAVITY := 19.0
+const SAMPLE_RATE := 22050
+
 var player: CharacterBody3D
 var camera: Camera3D
 var player_model: MeshInstance3D
+var hand_left: MeshInstance3D
+var hand_right: MeshInstance3D
 var hud: CanvasLayer
 var progress_label: Label
 var clock_label: Label
 var notice: Label
 var markers: Array[Node3D] = []
+var checkpoint_positions: Array[Vector3] = []
+var split_times: Array[float] = []
 var move_input := Vector2.ZERO
+var move_holds := {"forward": false, "back": false, "left": false, "right": false}
 var look_id := -1
 var last_touch := Vector2.ZERO
 var look_delta := Vector2.ZERO
 var jump_queued := false
 var running := false
 var elapsed := 0.0
+var last_split_elapsed := 0.0
 var started := false
 var paused := false
 var completed := false
@@ -25,59 +34,92 @@ var current_checkpoint := 0
 var pause_ui: Control
 var look_sensitivity := 1.0
 var configured_quality := "MEDIUM"
+var configured_fov := 80.0
+var camera_bob_clock := 0.0
+var notice_time := 0.0
+var sound_player: AudioStreamPlayer
+var cosmetic_tint := Color("#d6e0ec")
 
 func _ready() -> void:
 	_create_environment()
 	_create_course()
 	_create_player()
+	_create_sound_player()
 	_load_game_options()
 	_create_hud()
 	_update_progress()
-	notice.text = "MOVE TO BEGIN  •  TOUCH THE RED BEACONS"
+	_set_notice("MOVE TO BEGIN  •  TOUCH THE RED BEACONS", 4.0)
 
 func _physics_process(delta: float) -> void:
 	if paused or completed:
 		return
+
 	if started:
 		elapsed += delta
 		clock_label.text = "TIME  " + _time_string(elapsed)
+
 	var axis := move_input
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): axis.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): axis.y += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): axis.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): axis.x += 1.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		axis.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		axis.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		axis.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		axis.x += 1.0
 	axis = axis.normalized()
-	if axis.length() > 0.0:
+
+	var moving := axis.length_squared() > 0.001
+	if moving:
 		started = true
+
 	var forward := -player.global_transform.basis.z
 	var right := player.global_transform.basis.x
 	var direction := (right * axis.x + forward * -axis.y).normalized()
 	var speed := RUN_SPEED if running or Input.is_key_pressed(KEY_SHIFT) else SPEED
 	player.velocity.x = direction.x * speed
 	player.velocity.z = direction.z * speed
+
 	if not player.is_on_floor():
-		player.velocity.y -= 18.0 * delta
+		player.velocity.y -= GRAVITY * delta
 	elif jump_queued or Input.is_key_pressed(KEY_SPACE):
 		player.velocity.y = JUMP
 		started = true
+		_play_tone(520.0, 0.08, 0.12)
 	jump_queued = false
+
 	player.move_and_slide()
+
 	if player.global_position.y < -7.0:
-		player.global_position = Vector3(0, 1.2, 7)
-		player.velocity = Vector3.ZERO
-		notice.text = "TRY AGAIN  •  BACK TO START"
+		_respawn()
+
+	_update_viewmodel(delta, moving)
 	_check_beacons()
 
-func _process(_delta: float) -> void:
-	if look_delta.length_squared() > 0.0 and not paused:
+func _process(delta: float) -> void:
+	if look_delta.length_squared() > 0.0 and not paused and not completed:
 		player.rotate_y(-look_delta.x * 0.004 * look_sensitivity)
 		camera.rotate_x(-look_delta.y * 0.004 * look_sensitivity)
 		camera.rotation.x = clampf(camera.rotation.x, -1.15, 1.15)
 		look_delta = Vector2.ZERO
 
+	if notice_time > 0.0:
+		notice_time = maxf(0.0, notice_time - delta)
+		if notice_time == 0.0 and is_instance_valid(notice) and not completed:
+			notice.text = ""
+
+	camera_bob_clock += delta
+	for marker in markers:
+		if is_instance_valid(marker):
+			marker.rotation.y += delta * 1.15
+			var orb := marker.get_node_or_null("Orb") as MeshInstance3D
+			if orb:
+				var pulse := 1.0 + sin(camera_bob_clock * 3.0 + marker.position.z) * 0.07
+				orb.scale = Vector3.ONE * pulse
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if event.pressed and event.position.x > get_viewport().size.x * 0.42:
+		if event.pressed and event.position.x > get_viewport().size.x * 0.43:
 			look_id = event.index
 			last_touch = event.position
 		elif not event.pressed and event.index == look_id:
@@ -90,25 +132,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_toggle_pause()
 
-func _load_game_options() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load("user://countermobile.cfg") != OK:
-		return
-	var fps_value := str(cfg.get_value("display", "fps", "60"))
-	Engine.max_fps = int(fps_value)
-	var fov_value := str(cfg.get_value("display", "fov", "80"))
-	camera.fov = clampf(float(fov_value), 60.0, 110.0)
-	var sensitivity_value := str(cfg.get_value("display", "sensitivity", "100%")).replace("%", "")
-	look_sensitivity = clampf(float(sensitivity_value) / 100.0, 0.5, 1.5)
-	configured_quality = str(cfg.get_value("display", "quality", "MEDIUM"))
-	for child in get_children():
-		if child is DirectionalLight3D:
-			child.shadow_enabled = configured_quality != "LOW"
-	var skin := str(cfg.get_value("cosmetics", "selected", "CRIMSON CIRCUIT"))
-	var skin_colors := {"CRIMSON CIRCUIT":Color("#d6e0ec"), "FROSTBYTE":Color("#8bd9ef"), "OBSIDIAN":Color("#68758c"), "NEON GRID":Color("#a99aff"), "SOLAR FLARE":Color("#ffbd72"), "GHOST PROTOCOL":Color("#9ec7c5")}
-	if is_instance_valid(player_model):
-		player_model.material_override = _material(skin_colors.get(skin, Color("#d6e0ec")))
-
 func _create_environment() -> void:
 	var world_env := WorldEnvironment.new()
 	var env := Environment.new()
@@ -120,30 +143,43 @@ func _create_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	world_env.environment = env
 	add_child(world_env)
+
 	var sun := DirectionalLight3D.new()
+	sun.name = "ArenaSun"
 	sun.rotation_degrees = Vector3(-52, -28, 0)
 	sun.light_energy = 1.2
 	sun.shadow_enabled = configured_quality != "LOW"
 	add_child(sun)
 
 func _create_course() -> void:
-	_box("Lower safety floor", Vector3(0,-5.0,-10), Vector3(42,1,65), Color("#172538"))
-	_box("Start deck", Vector3(0,0,5), Vector3(9,0.5,9), Color("#34465c"))
+	_box("Lower safety floor", Vector3(0, -5.0, -10), Vector3(42, 1, 65), Color("#172538"))
+	_box("Start deck", Vector3(0, 0, 5), Vector3(9, 0.5, 9), Color("#34465c"))
+	_box("Finish deck", Vector3(4, 0.6, -30), Vector3(5, 0.5, 5), Color("#344b64"))
+
 	var route := [
-		[Vector3(0,0.25,-2),Vector3(5,0.5,4)],
-		[Vector3(-3,0.9,-6),Vector3(3.2,0.5,3)],
-		[Vector3(1,1.5,-10),Vector3(3.2,0.5,3)],
-		[Vector3(4,2.1,-14),Vector3(3.2,0.5,3)],
-		[Vector3(0,2.8,-18),Vector3(3.5,0.5,3.5)],
-		[Vector3(-4,2.1,-22),Vector3(3.5,0.5,3.5)],
-		[Vector3(0,1.3,-26),Vector3(4,0.5,4)],
-		[Vector3(4,0.6,-30),Vector3(5,0.5,5)]
+		[Vector3(0, 0.25, -2), Vector3(5, 0.5, 4)],
+		[Vector3(-3, 0.9, -6), Vector3(3.2, 0.5, 3)],
+		[Vector3(1, 1.5, -10), Vector3(3.2, 0.5, 3)],
+		[Vector3(4, 2.1, -14), Vector3(3.2, 0.5, 3)],
+		[Vector3(0, 2.8, -18), Vector3(3.5, 0.5, 3.5)],
+		[Vector3(-4, 2.1, -22), Vector3(3.5, 0.5, 3.5)],
+		[Vector3(0, 1.3, -26), Vector3(4, 0.5, 4)],
+		[Vector3(4, 0.6, -30), Vector3(5, 0.5, 5)]
 	]
+
 	for i in range(route.size()):
-		_box("Platform %02d" % (i + 1), route[i][0], route[i][1], Color("#344b64"))
-		_add_beacon(route[i][0] + Vector3(0,1.2,0))
-	_box("Left wall", Vector3(-19,1,0), Vector3(1,4,42), Color("#17283a"))
-	_box("Right wall", Vector3(19,1,0), Vector3(1,4,42), Color("#17283a"))
+		var point: Vector3 = route[i][0]
+		var size: Vector3 = route[i][1]
+		_box("Platform %02d" % (i + 1), point, size, Color("#344b64"))
+		checkpoint_positions.append(point + Vector3(0, 1.5, 0))
+		_add_beacon(point + Vector3(0, 1.2, 0))
+		_add_checkpoint_label(i + 1, point + Vector3(0, 2.0, 0))
+
+	# Perimeter rails and repeated architectural details make the route easier to read.
+	_box("Left boundary", Vector3(-19, 1, -10), Vector3(1, 4, 65), Color("#17283a"))
+	_box("Right boundary", Vector3(19, 1, -10), Vector3(1, 4, 65), Color("#17283a"))
+	_box("Rear boundary", Vector3(0, 1, 22), Vector3(39, 4, 1), Color("#17283a"))
+
 	for i in range(12):
 		var pillar := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
@@ -155,11 +191,26 @@ func _create_course() -> void:
 		pillar.material_override = _material(Color("#263d56"))
 		add_child(pillar)
 
+	for i in range(6):
+		var light := OmniLight3D.new()
+		light.light_color = Color("#ef4052")
+		light.light_energy = 0.45
+		light.omni_range = 7.0
+		light.position = Vector3(-12 + i * 4.8, 2.5, -4 - i * 4.0)
+		add_child(light)
+
+	# Lane markings on the start and finish decks.
+	_box("Start stripe A", Vector3(-2.8, 0.27, 5), Vector3(0.08, 0.025, 6), Color("#ef4052"))
+	_box("Start stripe B", Vector3(2.8, 0.27, 5), Vector3(0.08, 0.025, 6), Color("#ef4052"))
+	_box("Finish stripe A", Vector3(2.4, 0.87, -30), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
+	_box("Finish stripe B", Vector3(5.6, 0.87, -30), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
+
 func _create_player() -> void:
 	player = CharacterBody3D.new()
 	player.name = "Explorer"
-	player.position = Vector3(0,1.2,7)
+	player.position = Vector3(0, 1.2, 7)
 	add_child(player)
+
 	var shape_node := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.38
@@ -167,31 +218,78 @@ func _create_player() -> void:
 	shape_node.shape = capsule
 	shape_node.position.y = 0.85
 	player.add_child(shape_node)
-	var model := MeshInstance3D.new()
-	player_model = model
+
+	player_model = MeshInstance3D.new()
 	var capsule_mesh := CapsuleMesh.new()
 	capsule_mesh.radius = 0.38
 	capsule_mesh.height = 1.7
-	model.mesh = capsule_mesh
-	model.position.y = 0.85
-	model.material_override = _material(Color("#d6e0ec"))
-	player.add_child(model)
+	player_model.mesh = capsule_mesh
+	player_model.position.y = 0.85
+	player_model.material_override = _material(cosmetic_tint)
+	player_model.visible = false
+	player.add_child(player_model)
+
 	camera = Camera3D.new()
 	camera.position.y = 1.55
 	camera.current = true
+	camera.fov = configured_fov
 	player.add_child(camera)
+
+	hand_left = _create_view_hand(camera, -0.34, -0.28, -0.58, -0.22)
+	hand_right = _create_view_hand(camera, 0.34, -0.28, -0.58, 0.22)
+
+func _create_view_hand(parent: Node3D, x: float, y: float, z: float, angle: float) -> MeshInstance3D:
+	var hand := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.075
+	mesh.height = 0.42
+	hand.mesh = mesh
+	hand.position = Vector3(x, y, z)
+	hand.rotation.z = angle
+	hand.material_override = _material(cosmetic_tint)
+	parent.add_child(hand)
+	return hand
+
+func _create_sound_player() -> void:
+	sound_player = AudioStreamPlayer.new()
+	sound_player.volume_db = -5.0
+	add_child(sound_player)
+
+func _update_viewmodel(delta: float, moving: bool) -> void:
+	var on_floor := player.is_on_floor()
+	var target_bob := 0.0
+	if moving and on_floor:
+		var stride_speed := 13.0 if running or Input.is_key_pressed(KEY_SHIFT) else 9.0
+		target_bob = sin(camera_bob_clock * stride_speed) * 0.035
+	camera.position.y = lerpf(camera.position.y, 1.55 + target_bob, minf(delta * 12.0, 1.0))
+
+	var swing := 0.0
+	if moving and on_floor:
+		swing = sin(camera_bob_clock * (14.0 if running else 9.5)) * 0.12
+	var jump_tilt := clampf(player.velocity.y * 0.018, -0.11, 0.11)
+	if is_instance_valid(hand_left):
+		hand_left.rotation.z = -0.22 + swing + jump_tilt
+		hand_left.position.y = -0.28 + absf(swing) * 0.18
+	if is_instance_valid(hand_right):
+		hand_right.rotation.z = 0.22 - swing - jump_tilt
+		hand_right.position.y = -0.28 - absf(swing) * 0.18
+
+	var target_fov := configured_fov + (3.0 if running and moving else 0.0)
+	camera.fov = lerpf(camera.fov, target_fov, minf(delta * 5.0, 1.0))
 
 func _box(label: String, pos: Vector3, size: Vector3, tint: Color) -> void:
 	var body := StaticBody3D.new()
 	body.name = label
 	body.position = pos
 	add_child(body)
+
 	var visual := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	visual.mesh = mesh
 	visual.material_override = _material(tint)
 	body.add_child(visual)
+
 	var collision := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
 	box_shape.size = size
@@ -207,11 +305,14 @@ func _add_beacon(pos: Vector3) -> void:
 	var beacon := Node3D.new()
 	beacon.position = pos
 	add_child(beacon)
+
 	var orb := MeshInstance3D.new()
+	orb.name = "Orb"
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.42
 	sphere.height = 0.84
 	orb.mesh = sphere
+
 	var glow := StandardMaterial3D.new()
 	glow.albedo_color = Color("#ef4052")
 	glow.emission_enabled = true
@@ -219,6 +320,7 @@ func _add_beacon(pos: Vector3) -> void:
 	glow.emission_energy_multiplier = 1.5
 	orb.material_override = glow
 	beacon.add_child(orb)
+
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.52
@@ -227,14 +329,75 @@ func _add_beacon(pos: Vector3) -> void:
 	ring.rotation_degrees.x = 90
 	ring.material_override = glow
 	beacon.add_child(ring)
+
+	var lower_ring := MeshInstance3D.new()
+	var lower_torus := TorusMesh.new()
+	lower_torus.inner_radius = 0.68
+	lower_torus.outer_radius = 0.73
+	lower_ring.mesh = lower_torus
+	lower_ring.rotation_degrees.x = 90
+	lower_ring.position.y = -0.22
+	lower_ring.material_override = glow
+	beacon.add_child(lower_ring)
+
 	markers.append(beacon)
+
+func _add_checkpoint_label(number: int, pos: Vector3) -> void:
+	var label := Label3D.new()
+	label.text = "CHECKPOINT  %02d" % number
+	label.font_size = 32
+	label.pixel_size = 0.006
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = Color("#f4f6fb")
+	label.position = pos
+	add_child(label)
+
+func _load_game_options() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://countermobile.cfg") != OK:
+		return
+
+	var fps_value := str(cfg.get_value("display", "fps", "60"))
+	Engine.max_fps = int(fps_value)
+
+	var fov_value := str(cfg.get_value("display", "fov", "80"))
+	configured_fov = clampf(float(fov_value), 60.0, 110.0)
+	camera.fov = configured_fov
+
+	var sensitivity_value := str(cfg.get_value("display", "sensitivity", "100%")).replace("%", "")
+	look_sensitivity = clampf(float(sensitivity_value) / 100.0, 0.5, 1.5)
+
+	configured_quality = str(cfg.get_value("display", "quality", "MEDIUM"))
+	var sun := get_node_or_null("ArenaSun") as DirectionalLight3D
+	if sun:
+		sun.shadow_enabled = configured_quality != "LOW"
+		sun.light_energy = 1.0 if configured_quality == "LOW" else 1.2
+
+	var skin := str(cfg.get_value("cosmetics", "selected", "CRIMSON CIRCUIT"))
+	var skin_colors := {
+		"CRIMSON CIRCUIT": Color("#d6e0ec"),
+		"FROSTBYTE": Color("#8bd9ef"),
+		"OBSIDIAN": Color("#68758c"),
+		"NEON GRID": Color("#a99aff"),
+		"SOLAR FLARE": Color("#ffbd72"),
+		"GHOST PROTOCOL": Color("#9ec7c5")
+	}
+	cosmetic_tint = skin_colors.get(skin, Color("#d6e0ec"))
+	if is_instance_valid(player_model):
+		player_model.material_override = _material(cosmetic_tint)
+	if is_instance_valid(hand_left):
+		hand_left.material_override = _material(cosmetic_tint)
+	if is_instance_valid(hand_right):
+		hand_right.material_override = _material(cosmetic_tint)
 
 func _create_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
+
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(root)
+
 	var top := HBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top.offset_left = 12
@@ -242,6 +405,7 @@ func _create_hud() -> void:
 	top.offset_right = -12
 	top.offset_bottom = 48
 	root.add_child(top)
+
 	progress_label = _hud_label("CHECKPOINT  0 / 8")
 	top.add_child(progress_label)
 	var spacer := Control.new()
@@ -249,6 +413,7 @@ func _create_hud() -> void:
 	top.add_child(spacer)
 	clock_label = _hud_label("TIME  00:00.00")
 	top.add_child(clock_label)
+
 	var pause := _hud_button("Ⅱ")
 	pause.anchor_left = 1
 	pause.anchor_right = 1
@@ -258,16 +423,33 @@ func _create_hud() -> void:
 	pause.offset_bottom = 104
 	pause.pressed.connect(_toggle_pause)
 	root.add_child(pause)
+
 	notice = _hud_label("")
 	notice.anchor_left = 0.5
 	notice.anchor_right = 0.5
 	notice.anchor_top = 0.15
 	notice.anchor_bottom = 0.15
-	notice.offset_left = -170
-	notice.offset_right = 170
+	notice.offset_left = -190
+	notice.offset_right = 190
 	notice.offset_bottom = 38
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	notice.add_theme_color_override("font_color", Color("#ff8290"))
 	root.add_child(notice)
+
+	var controls_hint := _hud_label("LEFT: MOVE     RIGHT: LOOK")
+	controls_hint.anchor_left = 0.5
+	controls_hint.anchor_right = 0.5
+	controls_hint.anchor_top = 1.0
+	controls_hint.anchor_bottom = 1.0
+	controls_hint.offset_left = -150
+	controls_hint.offset_right = 150
+	controls_hint.offset_top = -28
+	controls_hint.offset_bottom = -8
+	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_hint.add_theme_font_size_override("font_size", 10)
+	controls_hint.add_theme_color_override("font_color", Color("#a8b7cb"))
+	root.add_child(controls_hint)
+
 	var pad := GridContainer.new()
 	pad.columns = 3
 	pad.anchor_top = 1
@@ -278,12 +460,14 @@ func _create_hud() -> void:
 	pad.add_theme_constant_override("h_separation", 4)
 	pad.add_theme_constant_override("v_separation", 4)
 	root.add_child(pad)
+
 	_add_spacer(pad)
 	_add_move_button(pad, "▲", "forward")
 	_add_spacer(pad)
 	_add_move_button(pad, "◀", "left")
 	_add_move_button(pad, "▼", "back")
 	_add_move_button(pad, "▶", "right")
+
 	var jump := _hud_button("JUMP")
 	jump.anchor_left = 1
 	jump.anchor_top = 1
@@ -293,8 +477,12 @@ func _create_hud() -> void:
 	jump.offset_right = -14
 	jump.offset_top = -104
 	jump.offset_bottom = -12
-	jump.pressed.connect(func(): jump_queued = true; started = true)
+	jump.pressed.connect(func():
+		jump_queued = true
+		started = true
+	)
 	root.add_child(jump)
+
 	var run := _hud_button("RUN")
 	run.anchor_left = 1
 	run.anchor_top = 1
@@ -309,23 +497,22 @@ func _create_hud() -> void:
 	root.add_child(run)
 
 func _add_spacer(parent: GridContainer) -> void:
-	var s := Control.new()
-	s.custom_minimum_size = Vector2(48,48)
-	parent.add_child(s)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(48, 48)
+	parent.add_child(spacer)
 
 func _add_move_button(parent: GridContainer, caption: String, direction: String) -> void:
-	var b := _hud_button(caption)
-	b.custom_minimum_size = Vector2(48,48)
-	b.button_down.connect(func(): _set_move(direction, true))
-	b.button_up.connect(func(): _set_move(direction, false))
-	parent.add_child(b)
+	var button := _hud_button(caption)
+	button.custom_minimum_size = Vector2(48, 48)
+	button.button_down.connect(func(): _set_move(direction, true))
+	button.button_up.connect(func(): _set_move(direction, false))
+	parent.add_child(button)
 
 func _set_move(direction: String, down: bool) -> void:
-	match direction:
-		"forward": move_input.y = -1 if down else (0 if move_input.y == -1 else move_input.y)
-		"back": move_input.y = 1 if down else (0 if move_input.y == 1 else move_input.y)
-		"left": move_input.x = -1 if down else (0 if move_input.x == -1 else move_input.x)
-		"right": move_input.x = 1 if down else (0 if move_input.x == 1 else move_input.x)
+	move_holds[direction] = down
+	var horizontal := float(move_holds["right"]) - float(move_holds["left"])
+	var vertical := float(move_holds["back"]) - float(move_holds["forward"])
+	move_input = Vector2(horizontal, vertical)
 
 func _hud_label(value: String) -> Label:
 	var label := Label.new()
@@ -335,76 +522,128 @@ func _hud_label(value: String) -> Label:
 	return label
 
 func _hud_button(value: String) -> Button:
-	var b := Button.new()
-	b.text = value
-	b.add_theme_font_size_override("font_size", 12)
-	b.add_theme_color_override("font_color", Color.WHITE)
-	b.add_theme_stylebox_override("normal", _hud_style(Color("#18283cdd")))
-	b.add_theme_stylebox_override("hover", _hud_style(Color("#ef4052")))
-	b.add_theme_stylebox_override("pressed", _hud_style(Color("#a52d43")))
-	return b
+	var button := Button.new()
+	button.text = value
+	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_color_override("font_color", Color.WHITE)
+	button.add_theme_stylebox_override("normal", _hud_style(Color("#18283cdd")))
+	button.add_theme_stylebox_override("hover", _hud_style(Color("#ef4052")))
+	button.add_theme_stylebox_override("pressed", _hud_style(Color("#a52d43")))
+	return button
 
 func _hud_style(fill: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fill
-	s.border_color = Color("#60738d")
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(9)
-	s.content_margin_left = 9
-	s.content_margin_right = 9
-	s.content_margin_top = 6
-	s.content_margin_bottom = 6
-	return s
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = Color("#60738d")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(9)
+	style.content_margin_left = 9
+	style.content_margin_right = 9
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	return style
 
 func _check_beacons() -> void:
 	if current_checkpoint >= markers.size():
 		return
-	if player.global_position.distance_to(markers[current_checkpoint].global_position) < 1.6:
+
+	if player.global_position.distance_to(markers[current_checkpoint].global_position) < 1.65:
 		markers[current_checkpoint].queue_free()
 		current_checkpoint += 1
-		started = true
+
+		var split := elapsed - last_split_elapsed
+		last_split_elapsed = elapsed
+		split_times.append(split)
 		_update_progress()
+		_set_notice("CHECKPOINT %02d  •  %s" % [current_checkpoint, _time_string(split)], 2.2)
+		_play_tone(760.0 + current_checkpoint * 35.0, 0.12, 0.16)
+
 		if current_checkpoint == markers.size():
 			completed = true
 			_show_finish()
 
 func _update_progress() -> void:
-	progress_label.text = "CHECKPOINT  %d / 8" % current_checkpoint
+	if is_instance_valid(progress_label):
+		progress_label.text = "CHECKPOINT  %d / %d" % [current_checkpoint, markers.size()]
+
+func _respawn() -> void:
+	var spawn := Vector3(0, 1.2, 7)
+	if current_checkpoint > 0 and current_checkpoint - 1 < checkpoint_positions.size():
+		spawn = checkpoint_positions[current_checkpoint - 1]
+	player.global_position = spawn
+	player.velocity = Vector3.ZERO
+	_set_notice("FALL RESET  •  CHECKPOINT %d" % current_checkpoint, 2.0)
+	_play_tone(190.0, 0.16, 0.12)
 
 func _show_finish() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load("user://countermobile.cfg")
+
 	var best := float(cfg.get_value("records", "best_time", 999999.0))
 	var new_best := elapsed < best
+	var runs := int(cfg.get_value("records", "completed_runs", 0)) + 1
+	var xp := int(cfg.get_value("profile", "xp", 0)) + 100
+
+	cfg.set_value("records", "best_time", minf(best, elapsed))
+	cfg.set_value("records", "last_time", elapsed)
+	cfg.set_value("records", "completed_runs", runs)
+	cfg.set_value("records", "last_splits", split_times)
 	if new_best:
-		cfg.set_value("records", "best_time", elapsed)
-		cfg.save("user://countermobile.cfg")
+		cfg.set_value("records", "best_splits", split_times)
+	cfg.set_value("profile", "xp", xp)
+	cfg.save("user://countermobile.cfg")
+
 	var layer := _overlay()
 	var card := _overlay_card(layer)
 	card.add_child(_hud_label("ROUTE COMPLETE"))
 	card.add_child(_hud_label("FINISH  /  " + _time_string(elapsed)))
+	card.add_child(_hud_label("MEDAL  /  " + _medal_for_time(elapsed)))
 	card.add_child(_hud_label("NEW LOCAL BEST!" if new_best else "BEST  " + _time_string(minf(best, elapsed))))
+	card.add_child(_hud_label("RUNS  %d     XP  %d" % [runs, xp]))
+
+	var splits_text := ""
+	for i in range(split_times.size()):
+		splits_text += "CP %02d   %s\n" % [i + 1, _time_string(split_times[i])]
+	var splits_label := _hud_label(splits_text.strip_edges())
+	splits_label.add_theme_font_size_override("font_size", 10)
+	card.add_child(splits_label)
+
 	var again := _hud_button("RUN AGAIN")
 	again.pressed.connect(func(): get_tree().reload_current_scene())
 	card.add_child(again)
+
 	var menu := _hud_button("MAIN MENU")
 	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Main.tscn"))
 	card.add_child(menu)
 
+	_play_tone(940.0, 0.26, 0.18)
+
+func _medal_for_time(value: float) -> String:
+	if value <= 40.0:
+		return "GOLD"
+	if value <= 60.0:
+		return "SILVER"
+	return "BRONZE"
+
 func _toggle_pause() -> void:
 	if completed:
 		return
+
 	paused = not paused
 	if paused:
 		pause_ui = _overlay()
 		var card := _overlay_card(pause_ui)
 		card.add_child(_hud_label("PAUSED"))
+		card.add_child(_hud_label("TIME  " + _time_string(elapsed)))
+
 		var resume := _hud_button("RESUME")
 		resume.pressed.connect(_toggle_pause)
 		card.add_child(resume)
+
 		var restart := _hud_button("RESTART")
 		restart.pressed.connect(func(): get_tree().reload_current_scene())
 		card.add_child(restart)
+
 		var menu := _hud_button("MAIN MENU")
 		menu.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/Main.tscn"))
 		card.add_child(menu)
@@ -416,6 +655,7 @@ func _overlay() -> Control:
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.add_child(layer)
+
 	var shade := ColorRect.new()
 	shade.color = Color(0.02, 0.04, 0.08, 0.88)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -426,14 +666,44 @@ func _overlay_card(layer: Control) -> VBoxContainer:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(center)
+
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(250, 0)
+	panel.custom_minimum_size = Vector2(260, 0)
 	panel.add_theme_stylebox_override("panel", _hud_style(Color("#111b2a")))
 	center.add_child(panel)
+
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 	return box
+
+func _set_notice(value: String, duration: float) -> void:
+	if is_instance_valid(notice):
+		notice.text = value
+	notice_time = duration
+
+func _play_tone(frequency: float, duration: float, volume: float) -> void:
+	if not is_instance_valid(sound_player):
+		return
+
+	var sample_count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	for i in range(sample_count):
+		var progress := float(i) / float(sample_count)
+		var envelope := minf(progress * 24.0, 1.0) * (1.0 - progress)
+		var sample := sin(TAU * frequency * float(i) / float(SAMPLE_RATE)) * volume * envelope
+		var pcm := int(sample * 32767.0)
+		data.append(pcm & 0xff)
+		data.append((pcm >> 8) & 0xff)
+
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.stereo = false
+	stream.data = data
+	sound_player.stop()
+	sound_player.stream = stream
+	sound_player.play()
 
 func _time_string(value: float) -> String:
 	var mins := int(value / 60.0)
