@@ -5,6 +5,7 @@ const RUN_SPEED := 8.0
 const JUMP := 6.2
 var player: CharacterBody3D
 var camera: Camera3D
+var player_model: MeshInstance3D
 var hud: CanvasLayer
 var progress_label: Label
 var clock_label: Label
@@ -100,6 +101,13 @@ func _load_game_options() -> void:
 	var sensitivity_value := str(cfg.get_value("display", "sensitivity", "100%")).replace("%", "")
 	look_sensitivity = clampf(float(sensitivity_value) / 100.0, 0.5, 1.5)
 	configured_quality = str(cfg.get_value("display", "quality", "MEDIUM"))
+	for child in get_children():
+		if child is DirectionalLight3D:
+			child.shadow_enabled = configured_quality != "LOW"
+	var skin := str(cfg.get_value("cosmetics", "selected", "CRIMSON CIRCUIT"))
+	var skin_colors := {"CRIMSON CIRCUIT":Color("#d6e0ec"), "FROSTBYTE":Color("#8bd9ef"), "OBSIDIAN":Color("#68758c"), "NEON GRID":Color("#a99aff"), "SOLAR FLARE":Color("#ffbd72"), "GHOST PROTOCOL":Color("#9ec7c5")}
+	if is_instance_valid(player_model):
+		player_model.material_override = _material(skin_colors.get(skin, Color("#d6e0ec")))
 
 func _create_environment() -> void:
 	var world_env := WorldEnvironment.new()
@@ -160,6 +168,7 @@ func _create_player() -> void:
 	shape_node.position.y = 0.85
 	player.add_child(shape_node)
 	var model := MeshInstance3D.new()
+	player_model = model
 	var capsule_mesh := CapsuleMesh.new()
 	capsule_mesh.radius = 0.38
 	capsule_mesh.height = 1.7
