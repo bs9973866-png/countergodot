@@ -20,8 +20,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-  with:
-    packages: ''
+        with:
+          packages: ''
 
       - name: Install Android build components
         shell: bash
