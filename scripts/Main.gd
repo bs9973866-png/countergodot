@@ -9,6 +9,7 @@ var content: VBoxContainer
 var page_title: Label
 var nav_buttons := {}
 var selected_skin := "CRIMSON CIRCUIT"
+var selected_course := "FOUNDATION"
 var settings := {"ratio":"AUTO","quality":"MEDIUM","fps":"60","scale":"100%","fov":"80","sensitivity":"100%"}
 
 func _ready():
@@ -128,18 +129,35 @@ func _build_home():
 	content.add_child(_label("BUILD 0.3  /  OFFLINE PROTOTYPE  /  MOBILE FIRST", 10, MUTED))
 
 func _build_training():
-	var card = _card()
-	card.add_child(_label("MOVEMENT LAB", 11, RED))
-	card.add_child(_label("TRAINING GROUNDS", 26, WHITE))
-	card.add_child(_label("A compact 3D obstacle course with checkpoints, a timer and a local best-time record.", 13, MUTED))
-	var start = _button("PLAY ROUTE  →", true)
-	start.custom_minimum_size.y = 50
-	start.pressed.connect(_start_training)
-	card.add_child(start)
-	content.add_child(card)
-	var help = _card()
-	help.add_child(_label("HOW TO PLAY", 13, WHITE))
-	help.add_child(_label("LEFT: move   •   RIGHT: look\nJUMP: clear gaps   •   RUN: move faster\nTouch all 8 glowing markers to finish.", 12, MUTED))
+	var intro := _card()
+	intro.add_child(_label("MOVEMENT LAB", 11, RED))
+	intro.add_child(_label("CHOOSE YOUR ROUTE", 26, WHITE))
+	intro.add_child(_label("Three offline time-trial courses. Every route has eight checkpoints, a timer and a local medal record.", 13, MUTED))
+	content.add_child(intro)
+
+	var courses := [
+		["FOUNDATION", "STARTER COURSE", "A balanced route to learn jumping, turning and sprint timing."],
+		["SKYLINE", "ELEVATED COURSE", "A high-altitude path with longer gaps and tighter landings."],
+		["TOWER", "VERTICAL COURSE", "A rising platform sequence that tests control and momentum."]
+	]
+	for course in courses:
+		var card := _card()
+		card.add_child(_label(course[0], 11, RED))
+		card.add_child(_label(course[1], 18, WHITE))
+		card.add_child(_label(course[2], 12, MUTED))
+		var record_key := "best_" + str(course[0]).to_lower()
+		var cfg := _load_profile_data()
+		var best := float(cfg.get_value("records", record_key, 0.0))
+		card.add_child(_label("PERSONAL BEST  /  " + _format_time(best), 10, MUTED))
+		var play := _button("PLAY " + str(course[0]) + "  →", selected_course == course[0])
+		play.custom_minimum_size.y = 46
+		play.pressed.connect(_start_training.bind(str(course[0])))
+		card.add_child(play)
+		content.add_child(card)
+
+	var help := _card()
+	help.add_child(_label("TOUCH CONTROLS", 13, WHITE))
+	help.add_child(_label("LEFT STICK: move   •   RIGHT SIDE: look\nJUMP: clear gaps   •   HOLD RUN: sprint\nReach all 8 glowing checkpoints to finish.", 12, MUTED))
 	content.add_child(help)
 
 func _build_inventory():
@@ -283,7 +301,12 @@ func _add_option(parent: Control, caption: String, key: String, options: Array):
 	select.item_selected.connect(func(index): settings[key] = options[index]; _save_settings(); _apply_display_settings())
 	row.add_child(select)
 
-func _start_training():
+func _start_training(course_id: String = "FOUNDATION"):
+	selected_course = course_id
+	var cfg := ConfigFile.new()
+	cfg.load("user://countermobile.cfg")
+	cfg.set_value("gameplay", "course", selected_course)
+	cfg.save("user://countermobile.cfg")
 	get_tree().change_scene_to_file("res://scenes/World.tscn")
 
 class CardBox extends VBoxContainer:
@@ -345,6 +368,7 @@ func _save_settings():
 	for key in settings:
 		cfg.set_value("display", key, settings[key])
 	cfg.set_value("cosmetics", "selected", selected_skin)
+	cfg.set_value("gameplay", "course", selected_course)
 	cfg.save("user://countermobile.cfg")
 
 func _load_settings():
@@ -353,3 +377,4 @@ func _load_settings():
 		for key in settings:
 			settings[key] = cfg.get_value("display", key, settings[key])
 		selected_skin = cfg.get_value("cosmetics", "selected", selected_skin)
+		selected_course = cfg.get_value("gameplay", "course", selected_course)
