@@ -7,6 +7,7 @@ const GRAVITY := 19.0
 const SAMPLE_RATE := 22050
 
 var player: CharacterBody3D
+var course_id := "FOUNDATION"
 var camera: Camera3D
 var player_model: MeshInstance3D
 var hand_left: MeshInstance3D
@@ -42,6 +43,9 @@ var sound_player: AudioStreamPlayer
 var cosmetic_tint := Color("#d6e0ec")
 
 func _ready() -> void:
+	var course_cfg := ConfigFile.new()
+	if course_cfg.load("user://countermobile.cfg") == OK:
+		course_id = str(course_cfg.get_value("gameplay", "course", "FOUNDATION"))
 	_create_environment()
 	_create_course()
 	_create_player()
@@ -156,16 +160,7 @@ func _create_course() -> void:
 	_box("Lower safety floor", Vector3(0, -5.0, -10), Vector3(42, 1, 65), Color("#172538"))
 	_box("Start deck", Vector3(0, 0, 5), Vector3(9, 0.5, 9), Color("#34465c"))
 
-	var route := [
-		[Vector3(0, 0.25, -2), Vector3(5, 0.5, 4)],
-		[Vector3(-3, 0.9, -6), Vector3(3.2, 0.5, 3)],
-		[Vector3(1, 1.5, -10), Vector3(3.2, 0.5, 3)],
-		[Vector3(4, 2.1, -14), Vector3(3.2, 0.5, 3)],
-		[Vector3(0, 2.8, -18), Vector3(3.5, 0.5, 3.5)],
-		[Vector3(-4, 2.1, -22), Vector3(3.5, 0.5, 3.5)],
-		[Vector3(0, 1.3, -26), Vector3(4, 0.5, 4)],
-		[Vector3(4, 0.6, -30), Vector3(5, 0.5, 5)]
-	]
+	var route: Array = _course_route()
 
 	for i in range(route.size()):
 		var point: Vector3 = route[i][0]
@@ -204,6 +199,44 @@ func _create_course() -> void:
 	_box("Start stripe B", Vector3(2.8, 0.27, 5), Vector3(0.08, 0.025, 6), Color("#ef4052"))
 	_box("Finish stripe A", Vector3(2.4, 0.87, -30), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
 	_box("Finish stripe B", Vector3(5.6, 0.87, -30), Vector3(0.08, 0.025, 3.8), Color("#ef4052"))
+
+
+func _course_route() -> Array:
+	match course_id:
+		"SKYLINE":
+			return [
+				[Vector3(0, 0.35, -2), Vector3(4.5, 0.5, 4)],
+				[Vector3(-3, 0.95, -6), Vector3(3.0, 0.5, 3)],
+				[Vector3(-1, 1.45, -10), Vector3(3.0, 0.5, 3)],
+				[Vector3(3, 2.0, -14), Vector3(3.0, 0.5, 3)],
+				[Vector3(5, 2.7, -18), Vector3(3.0, 0.5, 3)],
+				[Vector3(1, 3.25, -22), Vector3(3.2, 0.5, 3.2)],
+				[Vector3(-3, 2.6, -26), Vector3(3.2, 0.5, 3.2)],
+				[Vector3(0, 1.9, -30), Vector3(5, 0.5, 5)]
+			]
+		"TOWER":
+			return [
+				[Vector3(0, 0.35, -2), Vector3(4.5, 0.5, 4)],
+				[Vector3(2, 0.9, -5), Vector3(3.0, 0.5, 3)],
+				[Vector3(4, 1.45, -8), Vector3(3.0, 0.5, 3)],
+				[Vector3(2, 2.0, -11), Vector3(3.0, 0.5, 3)],
+				[Vector3(-1, 2.55, -14), Vector3(3.0, 0.5, 3)],
+				[Vector3(-4, 3.1, -17), Vector3(3.0, 0.5, 3)],
+				[Vector3(-2, 3.7, -20), Vector3(3.0, 0.5, 3)],
+				[Vector3(1, 4.3, -23), Vector3(5, 0.5, 5)]
+			]
+		_:
+			return [
+				[Vector3(0, 0.25, -2), Vector3(5, 0.5, 4)],
+				[Vector3(-3, 0.9, -6), Vector3(3.2, 0.5, 3)],
+				[Vector3(1, 1.5, -10), Vector3(3.2, 0.5, 3)],
+				[Vector3(4, 2.1, -14), Vector3(3.2, 0.5, 3)],
+				[Vector3(0, 2.8, -18), Vector3(3.5, 0.5, 3.5)],
+				[Vector3(-4, 2.1, -22), Vector3(3.5, 0.5, 3.5)],
+				[Vector3(0, 1.3, -26), Vector3(4, 0.5, 4)],
+				[Vector3(4, 0.6, -30), Vector3(5, 0.5, 5)]
+			]
+
 
 func _create_player() -> void:
 	player = CharacterBody3D.new()
@@ -406,7 +439,7 @@ func _create_hud() -> void:
 	top.offset_bottom = 48
 	root.add_child(top)
 
-	progress_label = _hud_label("CHECKPOINT  0 / 8")
+	progress_label = _hud_label("%s  •  CP 0 / 8" % course_id)
 	top.add_child(progress_label)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -563,7 +596,7 @@ func _check_beacons() -> void:
 
 func _update_progress() -> void:
 	if is_instance_valid(progress_label):
-		progress_label.text = "CHECKPOINT  %d / %d" % [current_checkpoint, markers.size()]
+		progress_label.text = "%s  •  CP %d / %d" % [course_id, current_checkpoint, markers.size()]
 
 func _respawn() -> void:
 	var spawn := Vector3(0, 1.2, 7)
@@ -578,17 +611,25 @@ func _show_finish() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load("user://countermobile.cfg")
 
-	var best := float(cfg.get_value("records", "best_time", 999999.0))
+	var course_key := course_id.to_lower()
+	var best_key := "best_" + course_key
+	var splits_key := "best_splits_" + course_key
+	var best := float(cfg.get_value("records", best_key, 999999.0))
 	var new_best := elapsed < best
+	var overall_best := float(cfg.get_value("records", "best_time", 999999.0))
 	var runs := int(cfg.get_value("records", "completed_runs", 0)) + 1
+	var course_runs := int(cfg.get_value("records", "runs_" + course_key, 0)) + 1
 	var xp := int(cfg.get_value("profile", "xp", 0)) + 100
 
-	cfg.set_value("records", "best_time", minf(best, elapsed))
+	cfg.set_value("records", best_key, minf(best, elapsed))
+	cfg.set_value("records", "best_time", minf(overall_best, elapsed))
 	cfg.set_value("records", "last_time", elapsed)
+	cfg.set_value("records", "last_course", course_id)
 	cfg.set_value("records", "completed_runs", runs)
+	cfg.set_value("records", "runs_" + course_key, course_runs)
 	cfg.set_value("records", "last_splits", split_times)
 	if new_best:
-		cfg.set_value("records", "best_splits", split_times)
+		cfg.set_value("records", splits_key, split_times)
 	cfg.set_value("profile", "xp", xp)
 	cfg.save("user://countermobile.cfg")
 
@@ -597,7 +638,7 @@ func _show_finish() -> void:
 	card.add_child(_hud_label("ROUTE COMPLETE"))
 	card.add_child(_hud_label("FINISH  /  " + _time_string(elapsed)))
 	card.add_child(_hud_label("MEDAL  /  " + _medal_for_time(elapsed)))
-	card.add_child(_hud_label("NEW LOCAL BEST!" if new_best else "BEST  " + _time_string(minf(best, elapsed))))
+	card.add_child(_hud_label("NEW COURSE BEST!" if new_best else "COURSE BEST  " + _time_string(minf(best, elapsed))))
 	card.add_child(_hud_label("RUNS  %d     XP  %d" % [runs, xp]))
 
 	var splits_text := ""
