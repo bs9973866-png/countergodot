@@ -71,7 +71,7 @@ func _process(_delta: float) -> void:
 		camera.rotation.x = clampf(camera.rotation.x, -1.15, 1.15)
 		look_delta = Vector2.ZERO
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed and event.position.x > get_viewport().size.x * 0.42:
 			look_id = event.index
