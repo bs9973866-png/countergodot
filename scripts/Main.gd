@@ -9,7 +9,7 @@ var content: VBoxContainer
 var page_title: Label
 var nav_buttons := {}
 var selected_skin := "CRIMSON CIRCUIT"
-var settings := {"ratio":"AUTO","quality":"MEDIUM","fps":"60","scale":"100%"}
+var settings := {"ratio":"AUTO","quality":"MEDIUM","fps":"60","scale":"100%","fov":"80","sensitivity":"100%"}
 
 func _ready():
 	_load_settings()
@@ -162,6 +162,8 @@ func _build_settings():
 	_add_option(card, "RENDER QUALITY", "quality", ["LOW","MEDIUM","HIGH"])
 	_add_option(card, "FRAME RATE", "fps", ["30","60","90","120"])
 	_add_option(card, "INTERFACE SCALE", "scale", ["80%","90%","100%","110%","120%"])
+	_add_option(card, "CAMERA FOV", "fov", ["70","80","90","100"])
+	_add_option(card, "TOUCH SENSITIVITY", "sensitivity", ["70%","85%","100%","115%","130%"])
 	content.add_child(card)
 	var note = _card()
 	note.add_child(_label("TOUCH LAYOUT", 12, WHITE))
@@ -187,13 +189,18 @@ func _add_option(parent: Control, caption: String, key: String, options: Array):
 func _start_training():
 	get_tree().change_scene_to_file("res://scenes/World.tscn")
 
+class CardBox extends VBoxContainer:
+	var panel_style: StyleBox
+	func _draw():
+		if panel_style:
+			draw_style_box(panel_style, Rect2(Vector2.ZERO, size))
+
 func _card() -> VBoxContainer:
-	var box = VBoxContainer.new()
+	var box = CardBox.new()
+	box.panel_style = _stylebox(PANEL, Color("#293a52"))
 	box.add_theme_constant_override("separation", 9)
-	box.add_theme_constant_override("margin_left", 14)
-	box.add_theme_constant_override("margin_right", 14)
-	box.add_theme_constant_override("margin_top", 12)
-	box.add_theme_constant_override("margin_bottom", 12)
+	box.custom_minimum_size.x = 0
+	box.draw.connect(func(): box.queue_redraw())
 	return box
 
 func _label(value: String, size: int, color: Color) -> Label:
