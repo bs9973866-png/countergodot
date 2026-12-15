@@ -13,6 +13,7 @@ var settings := {"ratio":"AUTO","quality":"MEDIUM","fps":"60","scale":"100%","fo
 
 func _ready():
 	_load_settings()
+	_apply_display_settings()
 	var bg = ColorRect.new()
 	bg.color = BG
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -183,7 +184,7 @@ func _add_option(parent: Control, caption: String, key: String, options: Array):
 		select.add_item(option)
 		if option == settings[key]:
 			select.select(select.item_count - 1)
-	select.item_selected.connect(func(index): settings[key] = options[index]; _save_settings())
+	select.item_selected.connect(func(index): settings[key] = options[index]; _save_settings(); _apply_display_settings())
 	row.add_child(select)
 
 func _start_training():
@@ -234,6 +235,13 @@ func _stylebox(fill: Color, border: Color) -> StyleBoxFlat:
 	s.content_margin_top = 10
 	s.content_margin_bottom = 10
 	return s
+
+func _apply_display_settings():
+	var ratio_sizes = {"AUTO": Vector2i(1920, 1080), "16:9": Vector2i(1920, 1080), "4:3": Vector2i(1440, 1080), "18:9": Vector2i(1920, 960), "20:9": Vector2i(2160, 972)}
+	var ratio = str(settings.get("ratio", "AUTO"))
+	get_window().content_scale_size = ratio_sizes.get(ratio, Vector2i(1920, 1080))
+	var scale_text = str(settings.get("scale", "100%")).replace("%", "")
+	get_window().content_scale_factor = clampf(float(scale_text) / 100.0, 0.8, 1.2)
 
 func _save_settings():
 	var cfg = ConfigFile.new()
